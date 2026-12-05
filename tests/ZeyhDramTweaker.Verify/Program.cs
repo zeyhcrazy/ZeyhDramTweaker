@@ -228,11 +228,17 @@ foreach (var (dir, manual) in new[] { ("", false), ("manual", true), ("manual-fu
     void U16(byte[] b, int at, int v) { b[at] = (byte)v; b[at + 1] = (byte)(v >> 8); }
     U16(d5, 20, 416); U16(d5, 30, 16640); U16(d5, 32, 16250); U16(d5, 34, 16250); U16(d5, 36, 32000); U16(d5, 38, 48250); U16(d5, 42, 295);
     d5[552] = 0x80; d5[553] = 0xAD; d5[554] = (byte)'A';
-    System.Text.Encoding.ASCII.GetBytes("EXPO").CopyTo(d5, 832); d5[842] = 50;   // 1.10 + 50 × 5 mV = 1.35 V
+    // EXPO VDD, VDDQ, VPP as a real 1.35 V kit stores them: 0x27 = 1 V + 7 × 0.05 V, VPP 0x30 = 1.8 V
+    System.Text.Encoding.ASCII.GetBytes("EXPO").CopyTo(d5, 832); d5[842] = 0x27; d5[843] = 0x27; d5[844] = 0x30;
     U16(d5, 846, 333); U16(d5, 848, 10000); U16(d5, 850, 12000); U16(d5, 852, 12000); U16(d5, 854, 25333); U16(d5, 856, 37333); U16(d5, 860, 160);
     var m5 = ZeyhDramTweaker.Core.Hardware.SpdDecoder.DecodeDdr5(d5, 0x51)!;
     var e5 = m5.Profiles.First();
     if (e5.Name != "EXPO 1" || e5.MTs != 6000 || e5.Label != "30-36-36-76" || Math.Abs(e5.Vdd!.Value - 1.35) > 1e-9) Fail($"DDR5 EXPO {e5.Name} {e5.MTs} {e5.Label} {e5.Vdd}");
+    // XMP 3.0 profile 1 at 704 opens with VPP, VDD, VDDQ (same bytes as the Corsair 6000 C36 kit read on AM5)
+    d5[640] = 0x0C; d5[641] = 0x4A; d5[704] = 0x30; d5[705] = 0x27; d5[706] = 0x27;
+    U16(d5, 709, 333); U16(d5, 717, 10000); U16(d5, 719, 12000); U16(d5, 721, 12000); U16(d5, 723, 25333); U16(d5, 725, 37333); U16(d5, 729, 160);
+    var x5 = ZeyhDramTweaker.Core.Hardware.SpdDecoder.DecodeDdr5(d5, 0x51)!.Profiles.Single(p => p.Name == "XMP 1");
+    if (x5.MTs != 6000 || x5.Label != "30-36-36-76" || Math.Abs(x5.Vdd!.Value - 1.35) > 1e-9) Fail($"DDR5 XMP 3.0 {x5.MTs} {x5.Label} {x5.Vdd}");
     if (m5.IcId != "ddr5-hynix-a16" || !m5.IcCertain || m5.CapacityGB != 16 || m5.DieText != "A-die") Fail($"DDR5 module {m5.IcId} {m5.CapacityGB} {m5.DieText}");
     if (m5.Profiles.Last() is var j5 && (j5.Name != "JEDEC" || j5.MTs != 4800)) Fail($"DDR5 JEDEC {j5.Name} {j5.MTs}");
     // the EXPO profile feeds the DDR5 Manual mode

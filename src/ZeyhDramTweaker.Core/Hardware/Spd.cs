@@ -129,6 +129,8 @@ public static class SpdDecoder
     static string Ascii(byte[] b, int off, int len) => Encoding.ASCII.GetString(b, off, len).Replace('\0', ' ').Trim();
     static double Ns(int mtb, sbyte ftb) => mtb * 0.125 + ftb * 0.001;
     static int U16(byte[] b, int o) => b[o] | (b[o + 1] << 8);
+    /// <summary>XMP 3.0 / EXPO voltage byte: bits 6:5 whole volts, bits 4:0 hundredths in 0.05 V steps (0x27 = 1.35 V).</summary>
+    static double Volts(byte v) => Math.Round(((v >> 5) & 0x03) + (v & 0x1F) * 0.05, 2);
     static char? Letter(byte v) => v is >= 0x41 and <= 0x5A ? (char)v : null;
 
     /// <summary>Snaps a measured data rate to the nearest common bin (2000/tCK is never exact).</summary>
@@ -207,16 +209,18 @@ public static class SpdDecoder
         }
 
         if (Decode("JEDEC", 20, 30, 1.1) is { } jedec) profiles.Add(jedec);
-        // AMD EXPO: "EXPO" at 832, profile 1 tCK at 846 / timings 848, profile 2 at 878 / 880; VDD code 842/844 (1.1 V + 5 mV steps)
+        // AMD EXPO: "EXPO" at 832; 32-byte profiles at 842 / 874 that open with VDD, VDDQ, VPP, then tCK (846 / 878)
+        // and the timings (848 / 880)
         if (Ascii(s, 832, 4) == "EXPO")
             for (int p = 0; p < 2; p++)
-                if (Decode($"EXPO {p + 1}", 846 + 32 * p, 848 + 32 * p, 1.1 + s[842 + 2 * p] * 0.005) is { } e) profiles.Add(e);
-        // Intel XMP 3.0: 0x0C 0x4A at 640; profile bases 704/768 (64-byte layout) — fall back to the 32-byte layout some tools use
+                if (Decode($"EXPO {p + 1}", 846 + 32 * p, 848 + 32 * p, Volts(s[842 + 32 * p])) is { } e) profiles.Add(e);
+        // Intel XMP 3.0: 0x0C 0x4A at 640; profile bases 704/768 (64-byte layout) — fall back to the 32-byte layout some tools use.
+        // A profile opens with VPP, VDD, VDDQ, so its VDD is the second byte.
         if (s[640] == 0x0C && s[641] == 0x4A)
         {
             int n = 1;
             foreach (int b in new[] { 704, 768, 736 })
-                if (n <= 3 && Decode($"XMP {n}", b + 5, b + 13, 1.1 + s[b] * 0.005) is { } x && !profiles.Any(q => q.Name.StartsWith("XMP") && q.MTs == x.MTs && q.Label == x.Label))
+                if (n <= 3 && Decode($"XMP {n}", b + 5, b + 13, Volts(s[b + 1])) is { } x && !profiles.Any(q => q.Name.StartsWith("XMP") && q.MTs == x.MTs && q.Label == x.Label))
                 { profiles.Add(x); n++; }
         }
 
