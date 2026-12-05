@@ -7,7 +7,7 @@ using ZeyhDramTweaker.Core.Model;
 
 namespace ZeyhDramTweaker.Core.Test;
 
-public enum Tm5Outcome { Running, Passed, Errors, Stopped, Interrupted }
+public enum Tm5Outcome { Running, Passed, Errors, Stopped, Interrupted, Incomplete }
 
 public sealed record Tm5Session(DateTime Started, string Config, TimeSpan Duration, Tm5Outcome Outcome, List<string> Errors, string Size)
 {
@@ -132,15 +132,18 @@ public static partial class Tm5Service
     public static List<Tm5Session> Parse(string text)
     {
         var list = new List<Tm5Session>();
-        foreach (Match m in Header().Matches(text))
+        var headers = Header().Matches(text);
+        for (int i = 0; i < headers.Count; i++)
         {
+            var m = headers[i];
             int start = m.Index + m.Length;
-            int next = text.IndexOf("--------", start, StringComparison.Ordinal);
-            var body = text[start..(next < 0 ? text.Length : next)];
+            int end = i + 1 < headers.Count ? headers[i + 1].Index : text.Length;
+            var body = text[start..end];
             DateTime.TryParseExact(m.Groups[1].Value, "yyyy-M-d H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var when);   // TM5 writes "2026-06-17 8:09"
             string config = "", size = "";
             var errors = new List<string>();
-            var outcome = Tm5Outcome.Running;
+            // A log without a terminal line cannot establish whether the process is still running.
+            var outcome = Tm5Outcome.Incomplete;
             TimeSpan last = TimeSpan.Zero;
             foreach (var line in body.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
@@ -150,11 +153,12 @@ public static partial class Tm5Service
                 var msg = lm.Groups[2].Value;
                 if (msg.StartsWith("Configuration:")) config = msg["Configuration:".Length..].Trim();
                 else if (msg.StartsWith("Testing ") && msg.Contains(" MB")) size = msg["Testing ".Length..];
-                else if (msg.StartsWith("Error")) { errors.Add($"{lm.Groups[1].Value}  {msg}"); outcome = Tm5Outcome.Errors; }
-                else if (msg.Contains("completed")) outcome = errors.Count > 0 ? Tm5Outcome.Errors : Tm5Outcome.Passed;
-                else if (msg.Contains("stopped by Windows")) outcome = Tm5Outcome.Interrupted;
-                else if (msg.Contains("stopped")) { if (outcome != Tm5Outcome.Errors) outcome = Tm5Outcome.Stopped; }
+                else if (msg.StartsWith("Error")) errors.Add($"{lm.Groups[1].Value}  {msg}");
+                else if (msg == "Testing completed") outcome = Tm5Outcome.Passed;
+                else if (msg == "Testing stopped by Windows") outcome = Tm5Outcome.Interrupted;
+                else if (msg.StartsWith("Testing stopped", StringComparison.Ordinal)) outcome = Tm5Outcome.Stopped;
             }
+            if (errors.Count > 0) outcome = Tm5Outcome.Errors;
             list.Add(new Tm5Session(when, config, last, outcome, errors, size));
         }
         list.Reverse();

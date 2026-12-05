@@ -119,12 +119,14 @@ foreach (var (dir, manual) in new[] { ("", false), ("manual", true), ("manual-fu
     foreach (var preset in new[] { Preset.Safe, Preset.Fast })
     foreach (var prof in Catalog.ProfilesFor(MemGen.DDR5))
     foreach (var ranks in new[] { 1, 2 })
-    foreach (var dimms in new[] { 2, 4 })
+    foreach (var dimms in new[] { 1, 2, 3, 4 })
     foreach (var mts in Catalog.Ddr5Axis)
     {
         total++;
-        var xmp = prof == Profile.Manual ? new ManualTimings { tCL = 10, tRCDWR = 12.5, tRCDRD = 12.5, tRP = 12.5, tRAS = 32, tRC = 44.5, tRRDS = 2.7, tRRDL = 5, tFAW = 10.7, tRFC = 295 } : null;
+        var xmp = prof == Profile.Manual ? new ManualTimings { tCL = 10, tRCDWR = 12.5, tRCDRD = 12.5, tRP = 12.5, tRAS = 32, tRC = 50, tRRDS = 2.7, tRRDL = 5, tFAW = 10.7, tRFC = 295 } : null;
         var r = Ddr5Engine.Calculate(new CalcInput { Platform = plat, IcId = ic.Id, Preset = preset, Profile = prof, Ranks = ranks, Dimms = dimms, MTs = mts, Manual = xmp });
+        if (dimms >= 3 && mts > 6000 && (r.Ok || !r.Notices.Any(n => n.Key == "err.ddr5.2dpc")))
+            Fail($"DDR5 2DPC above 6000: {plat} {preset} {dimms}D {mts}");
         if (!r.Ok) continue;
         ok++;
         int I(string sec, string row) => int.Parse(r.Value(sec, row)!);
@@ -133,13 +135,15 @@ foreach (var (dir, manual) in new[] { ("", false), ("manual", true), ("manual-fu
         int cl = I(Ddr4Layout.Primary, "tCL"), wr = I(Ddr4Layout.Secondary, "tWR"), rtp = I(Ddr4Layout.Secondary, "tRTP");
         if (cl % 2 != 0) Fail($"DDR5 odd CL {cl} {where}");
         if (!mr6.TryGetValue(wr, out var pair) || pair != rtp) Fail($"DDR5 tWR/tRTP {wr}/{rtp} not an MR6 pair {where}");
-        if (I(Ddr4Layout.Primary, "tRC") != I(Ddr4Layout.Primary, "tRAS") + I(Ddr4Layout.Primary, "tRP")) Fail($"DDR5 tRC != tRAS+tRP {where}");
+        int rc = I(Ddr4Layout.Primary, "tRC");
+        if (rc < I(Ddr4Layout.Primary, "tRAS") + I(Ddr4Layout.Primary, "tRP")) Fail($"DDR5 tRC < tRAS+tRP {where}");
+        if (xmp != null && preset == Preset.Safe && rc < Math.Ceiling(xmp.tRC * mts / 2000 - 0.02))
+            Fail($"DDR5 Manual SAFE tRC below imported value {where}");
         if (D(Ddr4Layout.Voltages, "VSOC", 2) > Ddr5Engine.VsocCap + 1e-9) Fail($"DDR5 VSOC above AGESA cap {where}");
         if (D(Ddr4Layout.Voltages, "VDD (MEM)", 2) > Ddr5Engine.VddDailyCap + 1e-9) Fail($"DDR5 VDD above daily cap {where}");
         double tck = 2000.0 / mts;
         if (cl * tck < 8.5) Fail($"DDR5 CL {cl} = {cl * tck:F2} ns too tight {where}");
         if (I(Ddr4Layout.Primary, "tRCDRD") * tck < 11.0) Fail($"DDR5 tRCD too tight {where}");
-        if (dimms == 4 && mts > 6000) Fail($"DDR5 2DPC above 6000 accepted {where}");
     }
     Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] DDR5 (Zen 4 / Zen 4 APU / Zen 5): {total} combinations, {ok} supported, invariants hold");
 }
@@ -167,12 +171,33 @@ foreach (var (dir, manual) in new[] { ("", false), ("manual", true), ("manual-fu
             _ = ZeyhDramTweaker.Core.Export.TextExport.Build(r);
         }
     }
-    foreach (var lang in new[] { "pt", "en" })
+    var loc = Loc.Instance;
+    foreach (var (lang, _) in Loc.Languages)
     {
-        ZeyhDramTweaker.Core.Localization.Loc.Instance.Language = lang;
-        foreach (var k in keys) if (ZeyhDramTweaker.Core.Localization.Loc.Instance[k] == k) Fail($"missing {lang} string '{k}'");
+        loc.Language = lang;
+        if (loc.Language != lang) Fail($"cannot select {lang}");
+        foreach (var k in keys) if (loc[k] == k) Fail($"missing {lang} string '{k}'");
+        string facts = loc.Format("report.for.value", "CPU", "CHIP", "PROFILE", "RANK", "MODULES");
+        if (new[] { "CPU", "CHIP", "PROFILE", "RANK", "MODULES" }.Any(v => !facts.Contains(v)))
+            Fail($"report placeholders in {lang}: {facts}");
     }
-    Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] localization: {keys.Count} keys emitted by the engines, all present in pt and en; text export runs for every case");
+    foreach (var (tag, expected) in new[] { ("PT-br", "pt"), ("it-IT", "it"), ("ru-RU", "ru"), ("zh-CN", "zh-Hans"),
+        ("ZH-hans-sg", "zh-Hans"), ("ja-JP", "ja"), ("zh-TW", "en"), ("xx", "en") })
+    {
+        loc.Language = tag;
+        if (loc.Language != expected) Fail($"language {tag} resolved to {loc.Language}, expected {expected}");
+    }
+    var export5 = Calculator.Calculate(new CalcInput { Platform = Platform.Zen4, MTs = 6000, IcId = "ddr5-hynix-a16", Profile = Profile.Standard });
+    var export4 = Calculator.Calculate(new CalcInput());
+    loc.Language = "zh-CN";
+    var chinese = ZeyhDramTweaker.Core.Export.TextExport.Build(export5);
+    if (!chinese.Contains("主时序") || !chinese.Contains("自动 (") || chinese.Contains("Auto ("))
+        Fail("Chinese export did not translate DDR5 timing labels and annotated Auto");
+    loc.Language = "ru";
+    var russian = ZeyhDramTweaker.Core.Export.TextExport.Build(export4);
+    if (!export4.Ok || !russian.Contains("Основные тайминги")) Fail("Russian DDR4 export missing localized heading");
+    loc.Language = "en";
+    Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] localization: {keys.Count} keys emitted by the engines, six locales, aliases, report arguments, DDR4 and DDR5 text exports");
 }
 
 // ------------------------------------------------------------------ 7: Thaiphoon import
@@ -238,12 +263,37 @@ foreach (var (dir, manual) in new[] { ("", false), ("manual", true), ("manual-fu
     // the EXPO profile feeds the DDR5 Manual mode
     var r5 = Calculator.Calculate(new CalcInput { Platform = Platform.Zen5, IcId = m5.IcId!, Preset = Preset.Safe, Profile = Profile.Manual, Ranks = 1, Dimms = 2, MTs = e5.MTs, Manual = e5.Timings });
     if (!r5.Ok || r5.Value(Ddr4Layout.Primary, "tCL") != "30" || r5.Value(Ddr4Layout.Primary, "tRCDRD") != "36") Fail($"DDR5 manual from EXPO ok={r5.Ok} tCL={r5.Value(Ddr4Layout.Primary, "tCL")} tRCD={r5.Value(Ddr4Layout.Primary, "tRCDRD")}");
+    var same = ZeyhDramTweaker.Core.Hardware.SpdDecoder.DecodeDdr5(d5, 0x52)!;
+    if (!m5.HasSameConfiguration(same) || !m5.HasSharedDdr5Profile(e5, [m5, same], 2))
+        Fail("Identical DDR5 DIMMs did not attest to a shared SPD profile");
+    if (m5.HasSharedDdr5Profile(e5, [m5, same], 3) ||
+        m5.HasSharedDdr5Profile(e5, [m5, m5], 2) ||
+        m5.HasSharedDdr5Profile(e5, [m5, same with { IcCertain = false }], 2) ||
+        m5.HasSharedDdr5Profile(e5, [m5, same with { IcId = "ddr5-samsung-b16" }], 2) ||
+        m5.HasSharedDdr5Profile(e5, [m5, same with { Profiles = [e5 with { Vdd = 1.4 }] }], 2))
+        Fail("Partial, uncertain or mixed DDR5 DIMMs matched a shared SPD profile");
+
+    var decoder = ZeyhDramTweaker.Core.Hardware.SpdDecoder.IdentifyDdr5("SK hynix", 24, null);
+    if (decoder.certain || ZeyhDramTweaker.Core.Hardware.SpdDecoder.IdentifyDdr5("Micron", 0, null).certain)
+        Fail("Missing die or unsupported density reported as certain");
+
+    // Add an XMP profile using the decoder's existing 64-byte layout.
+    d5[640] = 0x0C; d5[641] = 0x4A; d5[704] = 50;
+    U16(d5, 709, 313);
+    Array.Copy(d5, 848, d5, 717, 14);
+    U16(d5, 852, 0);   // Leave EXPO tCK, tCL and tRCD valid but remove tRP.
+    var partial = ZeyhDramTweaker.Core.Hardware.SpdDecoder.DecodeDdr5(d5, 0x52)!;
+    if (!partial.Profiles.Select(p => p.Name).SequenceEqual(new[] { "XMP 1", "JEDEC" }))
+        Fail("An incomplete EXPO profile was accepted or its XMP/JEDEC alternatives were dropped");
+    var invalid = Calculator.Calculate(r5.Input with { Manual = e5.Timings with { tRC = double.PositiveInfinity } });
+    if (invalid.Ok) Fail("DDR5 Manual accepted a non-finite timing");
+
     // real kit read on the dev PC: G.Skill F4-4400C17-8GVK, XMP 4400 17-18-18-38 (tRCD 8.077 ns) -> B-die
     var gvk = new List<ZeyhDramTweaker.Core.Hardware.SpdProfile> { new("XMP 1", 4400, 1.5, new ManualTimings { tCL = 7.532, tRCDRD = 8.077, tRCDWR = 8.077, tRP = 8.077, tRAS = 17.25, tRC = 25.326, tRFC = 350, tRRDS = 1.683, tRRDL = 4.849, tFAW = 24 }) };
     if (ZeyhDramTweaker.Core.Hardware.SpdDecoder.IdentifyDdr4("Samsung", 8, 8, null, 0x19, gvk).ic != "samsung-b") Fail("F4-4400C17 not identified as B-die");
     var de = new List<ZeyhDramTweaker.Core.Hardware.SpdProfile> { new("XMP 1", 3600, 1.35, new ManualTimings { tCL = 8.889, tRCDRD = 10.556, tRCDWR = 10.556, tRP = 10.556, tRAS = 21.1, tRC = 31.7, tRFC = 350, tRRDS = 2.5, tRRDL = 5, tFAW = 20 }) };
     if (ZeyhDramTweaker.Core.Hardware.SpdDecoder.IdentifyDdr4("Samsung", 8, 8, null, 0x20, de).ic != "samsung-de") Fail("3600 16-19-19 Samsung not identified as D/E-die");
-    Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] SPD decoding: DDR4 JEDEC + XMP 2.0, DDR5 JEDEC + EXPO, die/IC identification, profile into Manual mode");
+    Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] SPD decoding: DDR4 JEDEC + XMP 2.0, DDR5 JEDEC / EXPO / XMP, mixed DIMMs, incomplete profiles and Manual mode");
 }
 
 // ------------------------------------------------------------------ 9: voltage model vs factory kits
@@ -309,12 +359,37 @@ foreach (var (dir, manual) in new[] { ("", false), ("manual", true), ("manual-fu
     else
     {
         // newest first
-        if (s[0].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Running || s[0].Config != "DDR5 Ryzen3D @ anta777") Fail($"tm5 running: {s[0]}");
+        if (s[0].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Incomplete || s[0].Config != "DDR5 Ryzen3D @ anta777") Fail($"tm5 incomplete: {s[0]}");
         if (s[1].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Stopped || s[1].Started != new DateTime(2026, 6, 19, 9, 15, 0)) Fail($"tm5 stopped: {s[1]}");
         if (s[2].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Passed || s[2].Duration != new TimeSpan(1, 38, 26) || s[2].Started.Hour != 8) Fail($"tm5 passed: {s[2]}");
         if (s[3].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Errors || s[3].Errors.Count != 1 || !s[3].Size.StartsWith("1088 MB")) Fail($"tm5 errors: {s[3]}");
     }
-    Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] TestMem5 log: passed / errors / stopped / running sessions and single-digit hours parsed");
+    const string interruptedLog = """
+        -------- TestMem5 0.13.1 2026-12-01 9:15 --------
+        00:00:25  Error in test 4
+        00:00:31  Testing stopped by Windows
+
+        -------- TestMem5 0.13.1 2026-12-01 9:16 --------
+        00:00:31  Testing stopped by Windows
+
+        -------- TestMem5 0.13.1 2026-12-01 9:17 --------
+        00:00:45  Cycle 1 completed
+
+        -------- TestMem5 0.13.1 2026-12-01 9:18 --------
+        00:00:00  Configuration: Custom -------- profile
+        01:00:00  Testing completed
+        """;
+    var interrupted = ZeyhDramTweaker.Core.Test.Tm5Service.Parse(interruptedLog);
+    if (interrupted.Count != 4) Fail($"tm5: {interrupted.Count} sessions, expected 4");
+    else
+    {
+        if (interrupted[0].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Passed || interrupted[0].Config != "Custom -------- profile")
+            Fail($"tm5 new session: {interrupted[0]}");
+        if (interrupted[1].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Incomplete) Fail($"tm5 partial run: {interrupted[1]}");
+        if (interrupted[2].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Interrupted) Fail($"tm5 Windows stop: {interrupted[2]}");
+        if (interrupted[3].Outcome != ZeyhDramTweaker.Core.Test.Tm5Outcome.Errors || interrupted[3].Errors.Count != 1) Fail($"tm5 error before Windows stop: {interrupted[3]}");
+    }
+    Console.WriteLine($"[{(failures == before ? "OK" : "FAIL")}] TestMem5 log: passed / errors / stopped / interrupted / incomplete sessions and single-digit hours parsed");
 }
 
 // ------------------------------------------------------------------ 11: AOD layout from this machine's SSDT (skipped where there is none)

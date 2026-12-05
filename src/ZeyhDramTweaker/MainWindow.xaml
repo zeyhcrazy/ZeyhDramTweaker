@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:ZeyhDramTweaker.Core.Localization;assembly=ZeyhDramTweaker.Core"
         xmlns:vm="clr-namespace:ZeyhDramTweaker.ViewModels"
-        Title="Zeyh DRAM Tweaker" Width="1380" Height="900" MinWidth="1120" MinHeight="680"
+        Title="Zeyh DRAM Tweaker" Language="{Binding Language, Source={x:Static loc:Loc.Instance}, ConverterCulture=en-US}" Width="1380" Height="900" MinWidth="1120" MinHeight="680"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="14"
         WindowStartupLocation="CenterScreen" Icon="Assets/logo.ico"
@@ -172,7 +172,7 @@
 
         <!-- navigation rail -->
         <ListBox Grid.Row="1" Style="{StaticResource NavRail}" ItemsSource="{Binding Nav}" SelectedIndex="{Binding SelectedPage}" Margin="2,4,2,0"
-                 AutomationProperties.Name="Navegação">
+                 AutomationProperties.Name="{Binding [nav.name], Source={x:Static loc:Loc.Instance}}">
             <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:NavItem}">
                     <StackPanel>
@@ -221,9 +221,9 @@
                                     <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" AutomationProperties.Name="{Binding [ui.profile], Source={x:Static loc:Loc.Instance}}"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="1.16*"/>
                                             <ColumnDefinition Width="12"/>
-                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="0.84*"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="{Binding [ui.ranks], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource FieldLabel}"/>
@@ -300,7 +300,7 @@
                                     <ListBox Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Segmented}" Width="160" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="24,0,0,0"
                                              ItemsSource="{Binding DataContext.Presets, RelativeSource={RelativeSource AncestorType=Window}}"
                                              SelectedItem="{Binding DataContext.SelectedPreset, RelativeSource={RelativeSource AncestorType=Window}}"
-                                             AutomationProperties.Name="Preset" ToolTip="F5 SAFE / F6 FAST"/>
+                                             AutomationProperties.Name="{Binding [ui.preset], Source={x:Static loc:Loc.Instance}}" ToolTip="F5 SAFE / F6 FAST"/>
 
                                     <StackPanel Grid.Row="1">
                                         <TextBlock x:Name="HeroKit" Text="{Binding Kit}" FontFamily="{StaticResource DisplayFont}" FontSize="36" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Left"/>
@@ -502,6 +502,8 @@
                                                         <TextBlock Text="{Binding [ui.ic.guess], Source={x:Static loc:Loc.Instance}}" Foreground="{StaticResource WarnBrush}" FontSize="12" Margin="10,3,0,0"
                                                                    Visibility="{Binding IcUncertain, Converter={StaticResource Vis}}"/>
                                                     </StackPanel>
+                                                    <TextBlock Text="{Binding [mem.noprofiles], Source={x:Static loc:Loc.Instance}}"
+                                                               Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasNoProfiles, Converter={StaticResource Vis}}"/>
                                                     <ItemsControl ItemsSource="{Binding Profiles}" Focusable="False">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate DataType="{x:Type vm:ProfileViewModel}">
@@ -759,8 +761,8 @@
                         <StackPanel MaxWidth="860" HorizontalAlignment="Left">
                             <Border Style="{StaticResource Card}">
                                 <DockPanel>
-                                    <ListBox DockPanel.Dock="Right" Style="{StaticResource Segmented}" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" Width="120"
-                                             AutomationProperties.Name="Idioma / Language"/>
+                                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" Width="180"
+                                              AutomationProperties.Name="{Binding [set.language], Source={x:Static loc:Loc.Instance}}"/>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="&#xF2B7;" FontFamily="{StaticResource Icons}" FontSize="18" Margin="0,2,14,0"/>
                                         <TextBlock Text="{Binding [set.language], Source={x:Static loc:Loc.Instance}}" FontSize="14"/>

@@ -46,7 +46,7 @@ public static class Ddr5Engine
     public const double VsocCap = 1.30;
     public static double VddDailyCap => VoltageModel.DailyCap(VoltageModel.Family.Ddr5);
 
-    static int Cyc(double ns, double tck) => (int)Math.Ceiling(ns / tck - 0.02);   // 2% slack: 9.33 ns @6000 → 28, not 29
+    static int Cyc(double ns, double tck) => (int)Math.Ceiling(ns / tck - 0.02);   // 0.02-cycle tolerance for rounded ns inputs.
     static int Even(int v) => v % 2 == 0 ? v : v + 1;
     static string I(int v) => v.ToString(CultureInfo.InvariantCulture);
     static string V(double v) => v.ToString("0.00#", CultureInfo.InvariantCulture);   // 1.35, 1.355 — same as the DDR4 tables
@@ -65,7 +65,7 @@ public static class Ddr5Engine
         int mts = input.MTs;
         bool fast = input.Preset == Preset.Fast;
         bool dualRank = input.Ranks >= 2;
-        bool twoDpc = input.Dimms >= 4;
+        bool twoDpc = input.Dimms >= 3;
         bool manual = input.Profile == Profile.Manual;
         var res = new CalcResult { Ok = true, Input = input, EffectiveMTs = mts };
 
@@ -97,7 +97,7 @@ public static class Ddr5Engine
         if (fast) (wr, rtp) = Mr6[0];
         else (wr, rtp) = Mr6.FirstOrDefault(m => m.wr >= Cyc(30.0, tck), Mr6[^1]);
         int ras = fast ? 2 * rcd : Math.Max(Cyc(32.0, tck), manual ? Cyc(input.Manual!.tRAS, tck) : 0);
-        int rc = ras + rp;
+        int rc = Math.Max(ras + rp, manual && !fast ? Cyc(input.Manual!.tRC, tck) : 0);
         int rfc = Cyc(rfcNs, tck);
         int rfc2 = (int)Math.Ceiling(rfc * 0.8), rfcsb = (int)Math.Ceiling(rfc * 0.6);
 
@@ -107,7 +107,7 @@ public static class Ddr5Engine
             new("tRP", new[] { I(rp) }), new("tRAS", new[] { I(ras) }), new("tRC", new[] { I(rc) }),
             new("tRFC", new[] { I(rfc) }, "hint.ddr5.rfcns"), new("tRFC2", new[] { I(rfc2) }, "hint.ddr5.rfc2"),
             new("tRFCsb", new[] { I(rfcsb) }, "hint.ddr5.rfc2"),
-        }, manual ? Provenance.OriginalFormula : Provenance.New));
+        }, Provenance.New));
 
         // ---- secondaries
         int rrds = 8, rrdl = fast ? t.FastRrdl : 12, faw = 32;

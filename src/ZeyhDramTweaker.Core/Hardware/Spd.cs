@@ -19,6 +19,16 @@ public sealed record SpdModule(
 {
     public string Slot => $"DIMM {Address - 0x50 + 1}";
     public string DieText => DieLetter is { } d ? $"{d}-die" : "?";
+
+    public bool HasSameConfiguration(SpdModule other) =>
+        this with { Address = other.Address, Profiles = other.Profiles } == other
+        && Profiles.SequenceEqual(other.Profiles);
+
+    /// <summary>SPD identity and one exact shared profile, provided all expected DDR5 DIMMs were decoded.</summary>
+    public bool HasSharedDdr5Profile(SpdProfile profile, IReadOnlyList<SpdModule> modules, int expectedCount) =>
+        Mem == MemGen.DDR5 && IcCertain && IcId != null && Profiles.Contains(profile)
+        && expectedCount > 0 && modules.Count == expectedCount && modules.DistinctBy(m => m.Address).Count() == expectedCount
+        && modules.All(m => m.Mem == Mem && m.IcCertain && m.IcId == IcId && m.Ranks == Ranks && m.Profiles.Contains(profile));
 }
 
 /// <summary>
@@ -203,7 +213,7 @@ public static class SpdDecoder
                 tCL = U16(s, o) / 1000.0, tRCDWR = U16(s, o + 2) / 1000.0, tRCDRD = U16(s, o + 2) / 1000.0, tRP = U16(s, o + 4) / 1000.0,
                 tRAS = U16(s, o + 6) / 1000.0, tRC = U16(s, o + 8) / 1000.0, tRFC = U16(s, o + 12),
             };
-            return t.tCL > 5 && t.tRCDRD > 5 ? new SpdProfile(name, Bin(2_000_000.0 / tckPs, Ddr5Bins), vdd, t) : null;
+            return t.IsPrimaryComplete && t.tCL > 5 && t.tRCDRD > 5 ? new SpdProfile(name, Bin(2_000_000.0 / tckPs, Ddr5Bins), vdd, t) : null;
         }
 
         if (Decode("JEDEC", 20, 30, 1.1) is { } jedec) profiles.Add(jedec);
@@ -265,12 +275,12 @@ public static class SpdDecoder
     public static (string? ic, bool certain) IdentifyDdr5(string dram, int density, char? die) => dram switch
     {
         "SK hynix" when density == 16 => (die == 'A' ? "ddr5-hynix-a16" : "ddr5-hynix-m16", die is 'A' or 'M'),
-        "SK hynix" when density == 24 => ("ddr5-hynix-m24", true),
-        "SK hynix" when density >= 32 => ("ddr5-hynix-32", true),
+        "SK hynix" when density == 24 => ("ddr5-hynix-m24", die == 'M'),
+        "SK hynix" when density == 32 => ("ddr5-hynix-32", true),
         "Samsung" when density == 16 => ("ddr5-samsung-b16", die == 'B'),
-        "Samsung" => ("ddr5-samsung-24", true),
+        "Samsung" when density is 24 or 32 => ("ddr5-samsung-24", true),
         "Micron" when density == 16 => ("ddr5-micron-16", true),
-        "Micron" => ("ddr5-micron-24", true),
+        "Micron" when density is 24 or 32 => ("ddr5-micron-24", true),
         _ => ("ddr5-generic", false),
     };
 

@@ -85,6 +85,15 @@ public sealed partial class Loc
         ["smbus.busy"] = "O SMBus está ocupado por outro programa (RGB, monitor de sensores). Feche-o e tente de novo.",
         ["spd.none"] = "Nenhum pente respondeu no SMBus.",
 
+        ["tm5.incomplete"] = "Resultado incompleto",
+        ["nav.name"] = "Navegação",
+        ["mem.mixed"] = "Pentes diferentes",
+        ["mem.noprofiles"] = "Nenhum perfil SPD utilizável.",
+        ["info.ddr5.import"] = "Perfil SPD {0} ({1} MT/s) carregado no modo Manual. O cálculo usa {2} MT/s. Confira os valores na BIOS.",
+        ["info.ddr5.unconfirmed"] = "O SPD não confirma que todos os pentes têm o mesmo IC e perfil. Confira cada pente e a posição nos slots.",
+        ["info.ddr5.shared"] = "Os pentes lidos informam o mesmo IC e perfil. Confira a posição nos slots.",
+        ["info.ddr5.tm5"] = "Nenhum teste atribuível a esses valores. O histórico do TM5 registra a configuração do teste. Timings e tensões da BIOS não são registrados.",
+        ["val.Off"] = "Off", ["val.Normal"] = "Normal",
         ["app.title"] = "Zeyh DRAM Tweaker",
         ["app.subtitle"] = "Timings de memória para Ryzen, do Zen 1 ao Zen 5",
 
@@ -99,7 +108,7 @@ public sealed partial class Loc
         ["plat.trplus"] = "Threadripper 2000 (Zen+)",
         ["plat.tr2wx"] = "Threadripper 2970WX / 2990WX",
         ["plat.tr1"] = "Threadripper 1000 (Zen)",
-        ["ic.generic"] = "Outro / desconhecido (seguro)",
+        ["ic.generic"] = "Outro / desconhecido",
 
         ["topo.ddr5.4slot"] = "4 slots (daisy chain)",
         ["topo.ddr5.2slot"] = "2 slots (ITX / OC)",
@@ -164,7 +173,7 @@ public sealed partial class Loc
         ["warn.zen3apu.fclk"] = "FCLK {0} na APU exige amostra boa; procure WHEA 19 no Visualizador de Eventos.",
         ["info.zen3.vddgrule"] = "Regra: VDDG CCD/IOD sempre pelo menos 40 mV abaixo da VSOC (o VDDG sai de um LDO da VSOC).",
 
-        ["err.ddr5.2dpc"] = "Com 4 pentes DDR5 (2DPC) o AM5 não passa de DDR5-{0} com segurança.",
+        ["err.ddr5.2dpc"] = "Com 3 ou mais pentes DDR5, a calculadora limita o AM5 a DDR5-{0} (2DPC).",
         ["info.ddr5.confidence"] = "Base DDR5 por IC (comunidade + JEDEC); confiança {0}. É ponto de partida: valide tudo com teste de estabilidade.",
         ["info.ddr5.useexpo"] = "Para esse IC prefira o modo Manual com os ns do EXPO/XMP do seu kit (importe do Thaiphoon).",
         ["warn.ddr5.badzone"] = "DDR5-{0} em 2:1 costuma ser MAIS LENTO que 6000-6400 em 1:1. 2:1 só compensa a partir de ~7600-8000.",
@@ -173,7 +182,7 @@ public sealed partial class Loc
         ["warn.ddr5.refi"] = "tREFI alto melhora desempenho mas os pentes precisam ficar abaixo de ~50 °C. Com mais calor, use Auto.",
         ["warn.ddr5.vdd"] = "Máximo de {0} V: coloque ventoinha nos pentes acima de 1.40 V.",
         ["info.ddr5.vsoccap"] = "VSOC nunca acima de 1.30 V no AM5 (limite do AGESA após os casos de CPU queimada).",
-        ["info.ddr5.dr"] = "Dual rank / 4 pentes: um passo mais folgado em CL/tRCD/tRFC e GDM ligado.",
+        ["info.ddr5.dr"] = "Dual rank / 2DPC: o cálculo mantém o GDM ligado. Confira os módulos e a posição nos slots.",
         ["info.test"] = "Teste: TM5 (anta777) 3 ciclos, OCCT Memória 1 h e confira WHEA no Visualizador de Eventos.",
 
         ["hint.ddr5.rfcns"] = "tRFC em ns × MT/s ÷ 2000",
@@ -307,6 +316,15 @@ public sealed partial class Loc
         ["smbus.busy"] = "The SMBus is busy with another program (RGB, sensor monitor). Close it and try again.",
         ["spd.none"] = "No stick answered on the SMBus.",
 
+        ["tm5.incomplete"] = "Incomplete result",
+        ["nav.name"] = "Navigation",
+        ["mem.mixed"] = "Mixed DIMMs",
+        ["mem.noprofiles"] = "No usable SPD profiles.",
+        ["info.ddr5.import"] = "SPD profile {0} ({1} MT/s) loaded into Manual. The calculation uses {2} MT/s. Verify the values in BIOS.",
+        ["info.ddr5.unconfirmed"] = "SPD does not confirm the same IC and profile across all DIMMs. Check each DIMM and its slot placement.",
+        ["info.ddr5.shared"] = "The decoded DIMMs report the same IC and profile. Verify slot placement.",
+        ["info.ddr5.tm5"] = "No test is attributable to these settings. TM5 history records the test configuration. It does not record BIOS timings and voltages.",
+        ["val.Off"] = "Off", ["val.Normal"] = "Normal",
         ["app.title"] = "Zeyh DRAM Tweaker",
         ["app.subtitle"] = "Memory timings for Ryzen, Zen 1 to Zen 5",
 
@@ -321,7 +339,7 @@ public sealed partial class Loc
         ["plat.trplus"] = "Threadripper 2000 (Zen+)",
         ["plat.tr2wx"] = "Threadripper 2970WX / 2990WX",
         ["plat.tr1"] = "Threadripper 1000 (Zen)",
-        ["ic.generic"] = "Other / unknown (safe)",
+        ["ic.generic"] = "Other / unknown",
 
         ["topo.ddr5.4slot"] = "4 slots (daisy chain)",
         ["topo.ddr5.2slot"] = "2 slots (ITX / OC)",
@@ -361,6 +379,7 @@ public sealed partial class Loc
         ["prov.Extended"] = "Source: 1.7.3 base redone for this generation",
         ["prov.New"] = "Source: new calculation (1.7.3 had none)",
 
+        ["val.Enabled"] = "Enabled", ["val.Disabled"] = "Disabled", ["val.Auto"] = "Auto", ["val.Manual"] = "Manual", ["val.Channel"] = "Channel",
         ["val.mcr"] = "Enable once stable (off while testing)",
         ["val.N/A"] = "—",
 
@@ -385,7 +404,7 @@ public sealed partial class Loc
         ["warn.zen3apu.fclk"] = "FCLK {0} on an APU needs a good sample; watch for WHEA 19 in Event Viewer.",
         ["info.zen3.vddgrule"] = "Rule: VDDG CCD/IOD always at least 40 mV below VSOC (VDDG comes from a VSOC LDO).",
 
-        ["err.ddr5.2dpc"] = "With 4 DDR5 sticks (2DPC) AM5 does not safely go past DDR5-{0}.",
+        ["err.ddr5.2dpc"] = "With 3 or more DDR5 DIMMs, the calculator limits AM5 to DDR5-{0} (2DPC).",
         ["info.ddr5.confidence"] = "DDR5 base per IC (community + JEDEC); confidence {0}. Starting point only: validate with stability testing.",
         ["info.ddr5.useexpo"] = "For this IC prefer Manual mode with your kit's EXPO/XMP ns (import from Thaiphoon).",
         ["warn.ddr5.badzone"] = "DDR5-{0} at 2:1 is usually SLOWER than 6000-6400 at 1:1. 2:1 only pays off from ~7600-8000.",
@@ -394,7 +413,7 @@ public sealed partial class Loc
         ["warn.ddr5.refi"] = "High tREFI helps performance but the sticks must stay under ~50 °C. Hotter than that, use Auto.",
         ["warn.ddr5.vdd"] = "Up to {0} V: put a fan on the sticks above 1.40 V.",
         ["info.ddr5.vsoccap"] = "Never above 1.30 V VSOC on AM5 (AGESA limit after the burnt-CPU cases).",
-        ["info.ddr5.dr"] = "Dual rank / 4 sticks: one step looser on CL/tRCD/tRFC and GDM on.",
+        ["info.ddr5.dr"] = "Dual rank / 2DPC: the calculation keeps GDM enabled. Verify the DIMMs and their slot placement.",
         ["info.test"] = "Test: TM5 (anta777) 3 cycles, OCCT Memory 1 h, and check WHEA in Event Viewer.",
 
         ["hint.ddr5.rfcns"] = "tRFC in ns × MT/s ÷ 2000",

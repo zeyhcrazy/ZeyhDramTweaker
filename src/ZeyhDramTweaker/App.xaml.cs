@@ -9,7 +9,7 @@ namespace ZeyhDramTweaker;
 
 /// <summary>
 /// Command line:
-///   --lang pt|en                 interface language
+///   --lang pt|en|it|ru|zh-Hans|ja                 interface language
 ///   --read                       read the memory on start (used after the UAC relaunch)
 ///   --spd-dump file.txt          (admin) write raw SPD + decoded profiles + controller timings, then exit
 ///   --latency file.txt           measure the memory latency three times, write the results, then exit

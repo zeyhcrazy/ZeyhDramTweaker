@@ -132,7 +132,7 @@ public partial class MainWindow : Window
         var notes = new ItemsControl { ItemsSource = r.Notes, ItemTemplate = (DataTemplate)FindResource("NoticeTemplate"), Margin = new Thickness(28, 0, 28, 24) };
         sheet.Children.Add(notes);
         // render outside the window's tree, with its resources
-        var host = new Border { Child = sheet, Resources = Resources };
+        var host = new Border { Child = sheet, Resources = Resources, Language = Language };
         TextElement.SetForeground(host, (Brush)FindResource("TextBrush"));
         TextElement.SetFontFamily(host, (FontFamily)FindResource("UiFont"));
         TextElement.SetFontSize(host, 13);
@@ -180,7 +180,7 @@ public partial class MainWindow : Window
             // the configuration column at its full height (it scrolls in the window)
             var sv = (ScrollViewer)ConfigPanel.Parent;
             sv.Content = null;
-            var host = new Border { Child = ConfigPanel, Width = 300, Padding = new Thickness(20, 0, 20, 0), Background = (Brush)FindResource("SurfaceBrush"), Resources = Resources };
+            var host = new Border { Child = ConfigPanel, Language = Language, Width = 300, Padding = new Thickness(20, 0, 20, 0), Background = (Brush)FindResource("SurfaceBrush"), Resources = Resources };
             TextElement.SetForeground(host, (Brush)FindResource("TextBrush"));
             TextElement.SetFontFamily(host, (FontFamily)FindResource("UiFont"));
             TextElement.SetFontSize(host, 13);

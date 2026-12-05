@@ -2,7 +2,7 @@
 
 Calculadora de timings e tensões de RAM para Ryzen, do Zen 1 ao Zen 5, DDR4 e DDR5. Ela lê a memória do seu PC, compara o que está rodando com o recomendado, mede a latência em nanossegundos e já traz o TestMem5 para testar a estabilidade.
 
-Grátis e de código aberto (GPL-3.0). Interface em português e inglês.
+Grátis e de código aberto (GPL-3.0). Interface em português, inglês, italiano, russo, chinês simplificado e japonês.
 
 ![Calculadora](docs/screenshots/calculadora.png)
 
@@ -76,6 +76,7 @@ Zeyh DRAM Tweaker is a RAM timing and voltage calculator for AMD Ryzen, Zen 1 to
 
 - Download the latest `.zip` from **[Releases](../../releases)**. Windows 10/11 x64.
 - Reading the PC's memory needs the free, signed [PawnIO](https://pawnio.eu) driver and administrator rights. Everything else works without it.
+- Interface languages are Portuguese, English, Italian, Russian, Simplified Chinese and Japanese. Use Settings or launch with `--lang pt|en|it|ru|zh-Hans|ja` (for example, `--lang it`). The app starts in a supported Windows display language or English.
 - DDR4 tables and the Manual formula reproduce Ryzen DRAM Calculator 1.7.3 by 1usmus (reverse engineered, no original code included). DDR5 is beta.
 - Changing timings and voltages is at your own risk. Always test stability.
 - License: GPL-3.0.
