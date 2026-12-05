@@ -26,7 +26,8 @@ public sealed class Tm5SessionViewModel(Tm5Session s, bool showSource = true)
         Tm5Outcome.Errors => L.Format("tm5.errors", s.Errors.Count),
         Tm5Outcome.Stopped => L["tm5.stopped"],
         Tm5Outcome.Interrupted => L["tm5.interrupted"],
-        _ => L["tm5.running"],
+        Tm5Outcome.Running => L["tm5.running"],
+        _ => L["tm5.incomplete"],
     };
     public string Glyph { get; } = s.Outcome switch { Tm5Outcome.Passed => "", Tm5Outcome.Errors => "", Tm5Outcome.Running => "", _ => "" };
     public Brush Brush { get; } = B(s.Outcome switch { Tm5Outcome.Passed => "SuccessBrush", Tm5Outcome.Errors => "ErrorBrush", Tm5Outcome.Running => "InfoBrush", _ => "MutedBrush" });

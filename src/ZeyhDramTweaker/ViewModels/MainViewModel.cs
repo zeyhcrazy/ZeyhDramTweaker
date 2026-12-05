@@ -31,7 +31,8 @@ public sealed class ModuleViewModel(SpdModule m, int count, string slots, string
     public string Chip { get; } = $"{m.DramVendor} {m.DensityGbit} Gb x{m.Width}" + (m.DieLetter is { } d ? $"  {d}-die" : "");
     public string Size { get; } = $"{m.CapacityGB} GB  {m.Ranks}R  {slots}";
     public string IcName { get; } = icName;
-    public bool IcUncertain { get; } = !m.IcCertain;
+    public bool IcUncertain { get; } = !m.IcCertain && m.IcId != null && m.IcId != "ddr5-generic";
+    public bool HasNoProfiles { get; } = m.Profiles.Count == 0;
     public List<ProfileViewModel> Profiles { get; } = m.Profiles.Select(p => new ProfileViewModel(p, m, apply)).ToList();
 }
 
@@ -65,7 +66,7 @@ public sealed partial class MainViewModel : ObservableObject
         FastCommand = new RelayCommand(() => SelectedPreset = Presets[1]);
         foreach (var n in new[] { "tCL", "tRCDWR", "tRCDRD", "tRP", "tRAS", "tRC", "tRRDS", "tRRDL", "tFAW", "tRFC" })
             NsFields.Add(new NsField(n, Recalculate));
-        Languages = new() { new("pt", "PT"), new("en", "EN") };
+        Languages = Loc.Languages.Select(l => new Option<string>(l.Code, l.Name)).ToList();
         _language = Languages.First(l => l.Value == L.Language);
         BuildStatic();
         BuildPlatformOptions(Platform.Zen3);
@@ -174,13 +175,14 @@ public sealed partial class MainViewModel : ObservableObject
     string _cpuName = "";
     public string CpuText => string.IsNullOrEmpty(_cpuName) ? "—" : _cpuName;
     string _memText = "";
-    public string MemoryText => _memText;
+    public string MemoryText => _current is { } current ? MemSummary(current, _spd) : _memText;
     public string DriverText => PawnIoVersion is { } v ? L.Format("ui.status.pawnio", v) : L["ui.status.nopawnio"];
     public string AdminText => IsAdmin ? L["ui.status.admin"] : L["ui.status.user"];
     void RaiseStatusBar() { Raise(nameof(CpuText)); Raise(nameof(MemoryText)); Raise(nameof(DriverText)); Raise(nameof(AdminText)); }
 
     CurrentMemory? _current;
     List<SpdModule> _spd = new();
+    (SpdModule Module, SpdProfile Profile, ManualTimings? Values)? _appliedSpd;
     DateTime? _lastRead;
     public bool HasRead => _lastRead != null;
     public string LastReadText => _lastRead is { } t ? L.Format("mem.lastread", t.ToString("HH:mm", CultureInfo.InvariantCulture)) : "";
@@ -195,7 +197,7 @@ public sealed partial class MainViewModel : ObservableObject
         yield return (L["report.when"], DateTime.Now.ToString(L.Language == "pt" ? "dd/MM/yyyy HH:mm" : "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
         if (!string.IsNullOrEmpty(_cpuName)) yield return (L["set.cpu"], _cpuName.Trim());
         if (!string.IsNullOrEmpty(_board)) yield return (L["report.board"], _board);
-        if (!string.IsNullOrEmpty(_memText)) yield return (L["report.memory"], _memText);
+        if (!string.IsNullOrEmpty(MemoryText)) yield return (L["report.memory"], MemoryText);
         if (Result is { } r)
         {
             var i = r.Model.Input;
@@ -234,7 +236,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedProfile = Profiles.FirstOrDefault(p => p.Value == keepProf) ?? Profiles.First(p => p.Value is Profile.A0B0 or Profile.Standard);
         RankOptions = new() { new(1, L["ui.single"]), new(2, L["ui.dual"]) };
         SelectedRank = RankOptions.FirstOrDefault(r => r.Value == keepRank) ?? RankOptions[0];
-        DimmOptions = (plat.Mem == MemGen.DDR5 ? new[] { 2, 4 } : new[] { 1, 2, 4 }).Select(d => new Option<int>(d, d.ToString())).ToList();
+        DimmOptions = (plat.Mem == MemGen.DDR5 ? new[] { 1, 2, 3, 4 } : new[] { 1, 2, 4 }).Select(d => new Option<int>(d, d.ToString())).ToList();
         SelectedDimms = DimmOptions.FirstOrDefault(d => d.Value == keepDimm) ?? DimmOptions.First(d => d.Value == 2);
         Topologies = Catalog.TopologiesFor(plat).Select((t, ix) => new Option<int>(ix, L[t.NameKey])).ToList();
         SelectedTopology = Topologies[0];
@@ -289,6 +291,17 @@ public sealed partial class MainViewModel : ObservableObject
         if (_suspend || SelectedPlatform == null || SelectedIc == null || SelectedProfile == null || SelectedMts == 0) return;
         var r = Calculator.Calculate(BuildInput());
         if (_current != null && _current.Mem == Catalog.Get(r.Input.Platform).Mem) Calculator.AttachCurrent(r, _current);
+        if (!IsDdr4 && r.Ok)
+        {
+            if (_appliedSpd is { } applied && r.Input.Profile == Profile.Manual && r.Input.Manual == applied.Values)
+            {
+                r.Notices.Add(new Notice(NoticeLevel.Info, "info.ddr5.import", applied.Profile.Name, applied.Profile.MTs, r.Input.MTs));
+                bool shared = applied.Module.HasSharedDdr5Profile(applied.Profile, _spd, _current?.Dimms ?? 0)
+                    && r.Input.Dimms == _current?.Dimms;
+                r.Notices.Add(new Notice(NoticeLevel.Info, shared ? "info.ddr5.shared" : "info.ddr5.unconfirmed"));
+            }
+            r.Notices.Add(new Notice(NoticeLevel.Info, "info.ddr5.tm5"));
+        }
         Result = new ResultViewModel(r);
         Raise(nameof(CurrentTimings)); Raise(nameof(HasCurrent)); Raise(nameof(CurrentHeader));
     }
@@ -299,11 +312,21 @@ public sealed partial class MainViewModel : ObservableObject
         _suspend = true;
         if (Catalog.Get(SelectedPlatform!.Value).Mem != m.Mem) SelectedPlatform = Platforms.First(o => Catalog.Get(o.Value).Mem == m.Mem);
         _suspend = true;
-        if (m.IcId != null && Ics.FirstOrDefault(o => o.Value == m.IcId) is { } ic) SelectedIc = ic;
-        SelectedRank = RankOptions.FirstOrDefault(r => r.Value == Math.Min(2, m.Ranks)) ?? SelectedRank;
+        if (m.Mem == MemGen.DDR5)
+        {
+            bool shared = m.HasSharedDdr5Profile(p, _spd, _current?.Dimms ?? 0);
+            SelectedIc = Ics.First(o => o.Value == (shared ? m.IcId : "ddr5-generic"));
+            if (shared) SelectedRank = RankOptions.FirstOrDefault(r => r.Value == Math.Min(2, m.Ranks)) ?? SelectedRank;
+        }
+        else
+        {
+            if (m.IcId != null && Ics.FirstOrDefault(o => o.Value == m.IcId) is { } ic) SelectedIc = ic;
+            SelectedRank = RankOptions.FirstOrDefault(r => r.Value == Math.Min(2, m.Ranks)) ?? SelectedRank;
+        }
         SelectedProfile = Profiles.First(o => o.Value == Profile.Manual);
         SelectedMts = Nearest(Frequencies, p.MTs);
         FillNs(p.Timings);
+        _appliedSpd = (m, p, BuildInput().Manual);
         _suspend = false;
         Status = L.Format("ui.profileApplied", p.Name, m.Title());
         Recalculate();
@@ -324,17 +347,28 @@ public sealed partial class MainViewModel : ObservableObject
     static string IcLabel(SpdModule m) => m.IcId != null ? Catalog.Ic(m.IcId) is var x && x.Name.StartsWith("ic.") ? L[x.Name] : Catalog.Ic(m.IcId).Name : L["ui.ic.unknown"];
 
     /// <summary>"DDR4-3800  2× F4-4400C17-8GVK (Samsung B-die)": what is in the PC, for the status bar and the report.</summary>
-    static string MemSummary(CurrentMemory cur, List<SpdModule> spd) =>
-        $"DDR{(cur.Mem == MemGen.DDR5 ? 5 : 4)}-{cur.MTs}  {cur.Dimms}× " + (spd.FirstOrDefault() is { } m0 ? $"{m0.Title()} ({IcLabel(m0)})" : "");
+    static string MemSummary(CurrentMemory cur, List<SpdModule> spd)
+    {
+        var summary = $"DDR{(cur.Mem == MemGen.DDR5 ? 5 : 4)}-{cur.MTs}  {cur.Dimms}×";
+        if (spd.FirstOrDefault() is not { } first) return summary;
+        if (cur.Mem == MemGen.DDR5)
+        {
+            if (spd.Any(m => !first.HasSameConfiguration(m))) return $"{summary} {L["mem.mixed"]}";
+            if (spd.Count != cur.Dimms) return summary;
+        }
+        return $"{summary} {first.Title()} ({IcLabel(first)})";
+    }
 
     void RebuildModules()
     {
         Modules.Clear();
-        foreach (var g in _spd.GroupBy(m => (m.PartNumber, m.DramVendor, m.DensityGbit, m.CapacityGB, string.Join("|", m.Profiles.Select(p => p.Name + p.MTs + p.Label)))))
+        var remaining = _spd.ToList();
+        while (remaining.Count > 0)
         {
-            var m = g.First();
-            string ic = IcLabel(m);
-            Modules.Add(new ModuleViewModel(m, g.Count(), string.Join(", ", g.Select(x => x.Slot)), ic, ApplyProfileCommand));
+            var m = remaining[0];
+            var matches = remaining.Where(m.HasSameConfiguration).ToList();
+            remaining.RemoveAll(m.HasSameConfiguration);
+            Modules.Add(new ModuleViewModel(m, matches.Count, string.Join(", ", matches.Select(x => x.Slot)), IcLabel(m), ApplyProfileCommand));
         }
         HasModules = Modules.Count > 0;
     }
@@ -352,6 +386,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (rep.SuggestedIcId is { } ic && Ics.FirstOrDefault(o => o.Value == ic) is { } opt) SelectedIc = opt;
             if (rep.Ranks is int rk) SelectedRank = RankOptions.FirstOrDefault(r => r.Value == rk) ?? SelectedRank;
             SelectedProfile = Profiles.First(p => p.Value == Profile.Manual);
+            _appliedSpd = null;
             FillNs(rep.Timings);
             _suspend = false;
             Status = L.Format("ui.imported", string.Join("  ", new[] { rep.PartNumber, rep.DramComponents }.Where(s => !string.IsNullOrWhiteSpace(s))));
@@ -375,7 +410,8 @@ public sealed partial class MainViewModel : ObservableObject
                 SelectedDimms = DimmOptions.FirstOrDefault(d => d.Value == dimms.Count) ?? SelectedDimms;
                 if (dimms[0].ConfiguredMTs > 0) SelectedMts = Nearest(Frequencies, dimms[0].ConfiguredMTs);
                 _suspend = false;
-                _memText = $"{dimms.Count}× {dimms[0].PartNumber}  {dimms[0].ConfiguredMTs} MT/s";
+                var part = dimms.Select(d => d.PartNumber).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                _memText = $"{dimms.Count}× {(part.Count == 1 ? part[0] : "")}  {dimms[0].ConfiguredMTs} MT/s";
             }
             RaiseStatusBar();
             Recalculate();
@@ -399,6 +435,7 @@ public sealed partial class MainViewModel : ObservableObject
                 try { s = SpdReader.ReadAll(plat.Mem); } catch (PawnIoException ex) { err = ex.Key; } catch (Exception ex) { err = ex.Message; }
                 return (s, UmcReader.Read(plat.Mem), err);
             });
+            _appliedSpd = null;
             _spd = spd; _current = cur;
             if (plat.Id != SelectedPlatform!.Value) SelectedPlatform = Platforms.First(o => o.Value == plat.Id);
             RebuildModules();
@@ -407,11 +444,9 @@ public sealed partial class MainViewModel : ObservableObject
             SelectedDimms = DimmOptions.FirstOrDefault(d => d.Value == cur.Dimms) ?? SelectedDimms;
             if (cur.MTs > 0) SelectedMts = Nearest(Frequencies, cur.MTs);
             _suspend = false;
-            _memText = MemSummary(cur, spd);
             RaiseStatusBar();
             NeedsElevation = false;
-            // apply the IC of the first stick right away; the user picks a profile from the list
-            if (spd.FirstOrDefault() is { IcId: { } icId } && Ics.FirstOrDefault(o => o.Value == icId) is { } ico) { _suspend = true; SelectedIc = ico; _suspend = false; }
+            SelectReadIc();
             Status = spdError != null ? L.Format("ui.readPartial", L[spdError]) : L.Format("ui.readOk2", spd.Count, cur.MTs);
             MarkRead();
             Recalculate();
@@ -456,14 +491,27 @@ public sealed partial class MainViewModel : ObservableObject
             SelectedDimms = DimmOptions.FirstOrDefault(d => d.Value == cur.Dimms) ?? SelectedDimms;
             _suspend = false;
         }
+        _appliedSpd = null;
         _spd = spd;
         RebuildModules();
-        if (spd.FirstOrDefault() is { IcId: { } icId } && Ics.FirstOrDefault(o => o.Value == icId) is { } ico) { _suspend = true; SelectedIc = ico; _suspend = false; }
+        SelectReadIc();
         Status = L.Format("ui.readOk2", spd.Count, _current?.MTs ?? 0);
-        if (_current != null)
-            _memText = MemSummary(_current, spd);
+        RaiseStatusBar();
         MarkRead();
         Recalculate();
+    }
+
+    void SelectReadIc()
+    {
+        var first = _spd.FirstOrDefault();
+        var id = first?.IcId;
+        if (!IsDdr4 && (first is not { IcCertain: true } || _current?.Dimms != _spd.Count
+            || _spd.Any(m => !m.IcCertain || m.IcId != id)))
+            id = "ddr5-generic";
+        if (Ics.FirstOrDefault(o => o.Value == id) is not { } ic) return;
+        _suspend = true;
+        SelectedIc = ic;
+        _suspend = false;
     }
 
     void RelaunchElevated()

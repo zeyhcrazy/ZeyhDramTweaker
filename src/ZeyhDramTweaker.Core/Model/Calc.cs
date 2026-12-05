@@ -18,7 +18,7 @@ public sealed record ManualTimings
     public bool IsComplete => new[] { tCL, tRCDWR, tRCDRD, tRP, tRAS, tRC, tRRDS, tRRDL, tFAW, tRFC }.All(v => v > 0);
 
     /// <summary>DDR5 EXPO/XMP profiles only carry the primaries (+ tRFC) in nanoseconds.</summary>
-    public bool IsPrimaryComplete => new[] { tCL, tRCDRD, tRP, tRAS, tRC, tRFC }.All(v => v > 0);
+    public bool IsPrimaryComplete => new[] { tCL, tRCDRD, tRP, tRAS, tRC, tRFC }.All(v => double.IsFinite(v) && v > 0);
 }
 
 public sealed record CalcInput
@@ -28,7 +28,7 @@ public sealed record CalcInput
     public Preset Preset { get; init; } = Preset.Safe;
     public Profile Profile { get; init; } = Profile.A0B0;
     public int Ranks { get; init; } = 1;          // 1 or 2
-    public int Dimms { get; init; } = 2;          // 1, 2 or 4
+    public int Dimms { get; init; } = 2;          // 1–4 (DDR4 legacy tables: 1, 2 or 4)
     public int TopologyIndex { get; init; }       // index in Catalog.TopologiesFor(platform)
     public int MTs { get; init; } = 3600;
     public ManualTimings? Manual { get; init; }
